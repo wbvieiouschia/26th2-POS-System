@@ -1,5 +1,4 @@
 services:
-  # ── Web Service ──────────────────────────────────────────────────────────
   - type: web
     name: syncpos-26th-cafe
     runtime: node
@@ -9,13 +8,4 @@ services:
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
-        fromDatabase:
-          name: syncpos-db
-          property: connectionString
-
-# ── PostgreSQL Database ───────────────────────────────────────────────────
-databases:
-  - name: syncpos-db
-    databaseName: syncpos
-    user: syncpos_user
-    plan: free          # change to "starter" or higher for production
+        sync: false   # you'll paste the Supabase URL in the Render dashboard
