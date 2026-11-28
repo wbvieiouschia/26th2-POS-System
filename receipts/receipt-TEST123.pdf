@@ -1,0 +1,73 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 226 268] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 651 >>
+stream
+BT
+/F1 9 Tf
+10 258 Td
+12 TL
+(                   26th2 Cafe) Tj
+T*
+(                      tag) Tj
+T*
+(------------------------------------------------) Tj
+T*
+(Order: TEST123) Tj
+T*
+(Date: 2026-11-29  Time: 10:00) Tj
+T*
+(Cashier: Admin) Tj
+T*
+(------------------------------------------------) Tj
+T*
+(ITEMS) Tj
+T*
+(2x Americano) Tj
+T*
+(   HOT MEDIUM) Tj
+T*
+(   + Pearl) Tj
+T*
+(   P 95.00) Tj
+T*
+(------------------------------------------------) Tj
+T*
+(Subtotal: P 190.00) Tj
+T*
+(TOTAL: P 190.00) Tj
+T*
+(Cash: P 200.00) Tj
+T*
+(Change: P 10.00) Tj
+T*
+(------------------------------------------------) Tj
+T*
+(         Thank you! Please come again.) Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000943 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1011
+%%EOF

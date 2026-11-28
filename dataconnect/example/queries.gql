@@ -1,0 +1,37 @@
+query ListProducts @auth(level: PUBLIC, insecureReason: "This operation is safe to expose to the public") {
+  products {
+    id
+    name
+    description
+    price
+    imageUrl
+  }
+}
+
+query GetUserProfile @auth(level: USER, insecureReason: "This operation is safe to expose to all logged in users.") {
+  users(where: { id: { eq_expr: "auth.uid" } }) {
+    id
+    username
+    email
+    avatarUrl
+    bio
+  }
+}
+
+mutation CreateOrder($productId: ID!, $quantity: Int!) @auth(level: USER) {
+  orders_insert(
+    data: {
+      userId_expr: "auth.uid"
+      productId: $productId
+      quantity: $quantity
+      orderDate_expr: "request.time"
+    }
+  )
+}
+
+mutation UpdateUserProfile($username: String, $avatarUrl: String, $bio: String) @auth(level: USER) {
+  users_update(
+    key: { id: { eq_expr: "auth.uid" } }
+    data: { username: $username, avatarUrl: $avatarUrl, bio: $bio }
+  )
+}

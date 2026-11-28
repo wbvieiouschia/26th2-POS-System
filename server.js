@@ -1,0 +1,220 @@
+"use strict";
+const express = require("express");
+const { Pool } = require("pg");
+const cors = require("cors");
+const path = require("path");
+const fs = require("fs");
+
+const app = express();
+app.use(cors());
+app.use(express.json({ limit: "10mb" }));
+app.use(express.static(path.join(__dirname, "public")));
+// Serve generated receipt PDFs
+const RECEIPTS_DIR = path.join(__dirname, "receipts");
+try { fs.mkdirSync(RECEIPTS_DIR, { recursive: true }); } catch (e) {}
+app.use("/receipts", express.static(RECEIPTS_DIR));
+
+// ─── PostgreSQL Pool ───────────────────────────────────────────────────────
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: false } : false,
+});
+
+// ─── Bootstrap schema on startup ──────────────────────────────────────────
+async function bootstrap() {
+  const client = await pool.connect();
+  try {
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS store (
+        key         VARCHAR(200) PRIMARY KEY,
+        value       JSONB        NOT NULL,
+        updated_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+      );
+    `);
+    console.log("✅ Database schema ready.");
+  } finally {
+    client.release();
+  }
+}
+
+// ─── API Routes ────────────────────────────────────────────────────────────
+
+// GET /api/store — return every row as [{key, value}]
+app.get("/api/store", async (req, res) => {
+  try {
+    const result = await pool.query("SELECT key, value FROM store ORDER BY key");
+    res.json(result.rows);
+  } catch (err) {
+    console.error("[GET /api/store]", err.message);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+// GET /api/store/:key — return single value
+app.get("/api/store/:key", async (req, res) => {
+  try {
+    const { key } = req.params;
+    const result = await pool.query("SELECT value FROM store WHERE key = $1", [key]);
+    if (!result.rows.length) return res.status(404).json({ error: "Not found" });
+    res.json({ key, value: result.rows[0].value });
+  } catch (err) {
+    console.error("[GET /api/store/:key]", err.message);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+// PUT /api/store/:key — upsert a value  { value: <any JSON> }
+app.put("/api/store/:key", async (req, res) => {
+  try {
+    const { key } = req.params;
+    const { value } = req.body;
+    if (value === undefined) return res.status(400).json({ error: "Missing value" });
+
+    await pool.query(
+      `INSERT INTO store (key, value, updated_at)
+       VALUES ($1, $2, NOW())
+       ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = NOW()`,
+      [key, JSON.stringify(value)]
+    );
+    res.json({ ok: true, key });
+  } catch (err) {
+    console.error("[PUT /api/store/:key]", err.message);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+// DELETE /api/store/:key
+app.delete("/api/store/:key", async (req, res) => {
+  try {
+    const { key } = req.params;
+    await pool.query("DELETE FROM store WHERE key = $1", [key]);
+    res.json({ ok: true, key });
+  } catch (err) {
+    console.error("[DELETE /api/store/:key]", err.message);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+// ─── Receipt PDF generation ────────────────────────────────────────────────
+function escapePdfText(s) {
+  return String(s ?? "").replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+}
+
+function buildReceiptPdfLines(data) {
+  const width = data.width === 58 ? 58 : 80;
+  const cols = width === 58 ? 32 : 48;
+  const rule = "-".repeat(cols);
+  const center = (t) => {
+    const s = String(t ?? "");
+    if (s.length >= cols) return s.slice(0, cols);
+    const pad = Math.floor((cols - s.length) / 2);
+    return " ".repeat(pad) + s;
+  };
+  const money = (n) => `P ${Number(n || 0).toFixed(2)}`;
+  const lines = [];
+  lines.push(center("26th2 Cafe"));
+  lines.push(center(data.tagline || "Your handpicked happiness"));
+  lines.push(rule);
+  lines.push(`Order: ${data.order_id || "—"}`);
+  lines.push(`Date: ${data.date || "—"}  Time: ${data.time || "—"}`);
+  lines.push(`Cashier: ${data.cashier || "—"}`);
+  lines.push(rule);
+  lines.push("ITEMS");
+  (data.items || []).forEach((it) => {
+    const name = it.name || "Item";
+    const qty = it.qty || 1;
+    const price = money(it.price);
+    const variant = [it.temperature, it.size].filter(Boolean).join(" ");
+    const addon = (it.addons || []).join(", ");
+    lines.push(`${qty}x ${name}`);
+    if (variant) lines.push(`   ${variant}`);
+    if (addon) lines.push(`   + ${addon}`);
+    lines.push(`   ${price}`);
+  });
+  lines.push(rule);
+  lines.push(`Subtotal: ${money(data.subtotal)}`);
+  if (data.discount > 0) lines.push(`Discount: -${money(data.discount)}`);
+  if (data.conv_fee > 0) lines.push(`Conv. Fee: ${money(data.conv_fee)}`);
+  lines.push(`TOTAL: ${money(data.total)}`);
+  lines.push(`Cash: ${money(data.cash)}`);
+  lines.push(`Change: ${money(data.change)}`);
+  lines.push(rule);
+  lines.push(center("Thank you! Please come again."));
+  return lines;
+}
+
+function createSimplePdf(lines) {
+  const fontSize = 9;
+  const lineHeight = 12;
+  const margin = 10;
+  const widthPt = 58; // placeholder, overridden by caller via media? We'll set below
+  // width is determined by line length; use 80mm default page width in points
+  const pageWidth = 226; // 80mm
+  const pageHeight = Math.max(200, lines.length * lineHeight + 40);
+  const contentLines = [];
+  let y = pageHeight - margin;
+  contentLines.push("BT");
+  contentLines.push(`/F1 ${fontSize} Tf`);
+  contentLines.push(`${margin} ${y} Td`);
+  contentLines.push(`${lineHeight} TL`);
+  lines.forEach((ln, idx) => {
+    if (idx > 0) contentLines.push("T*");
+    contentLines.push(`(${escapePdfText(ln)}) Tj`);
+  });
+  contentLines.push("ET");
+  const stream = contentLines.join("\n");
+  const objects = [];
+  objects.push("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj");
+  objects.push("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj");
+  objects.push(`3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj`);
+  objects.push(`4 0 obj\n<< /Length ${Buffer.byteLength(stream, "latin1")} >>\nstream\n${stream}\nendstream\nendobj`);
+  objects.push("5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>\nendobj");
+
+  let pdf = "%PDF-1.4\n";
+  const offsets = [0];
+  objects.forEach((obj) => {
+    offsets.push(Buffer.byteLength(pdf, "latin1"));
+    pdf += obj + "\n";
+  });
+  const xrefPos = Buffer.byteLength(pdf, "latin1");
+  pdf += `xref\n0 ${objects.length + 1}\n`;
+  pdf += "0000000000 65535 f \n";
+  for (let i = 1; i <= objects.length; i++) {
+    pdf += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`;
+  return Buffer.from(pdf, "latin1");
+}
+
+app.post("/api/receipts/pdf", (req, res) => {
+  try {
+    const data = req.body || {};
+    const lines = buildReceiptPdfLines(data);
+    const pdfBuf = createSimplePdf(lines);
+    const id = data.order_id || Date.now().toString(36);
+    const safeId = String(id).replace(/[^a-zA-Z0-9_-]/g, "");
+    const fileName = `receipt-${safeId || Date.now().toString(36)}.pdf`;
+    const filePath = path.join(RECEIPTS_DIR, fileName);
+    fs.writeFileSync(filePath, pdfBuf);
+    res.json({ ok: true, file: fileName, url: `/receipts/${fileName}` });
+  } catch (err) {
+    console.error("[POST /api/receipts/pdf]", err.message);
+    res.status(500).json({ error: "PDF generation failed" });
+  }
+});
+
+// ─── Catch-all: serve index.html for any non-API path ─────────────────────
+app.get("*", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "index.html"));
+});
+
+// ─── Start ─────────────────────────────────────────────────────────────────
+const PORT = process.env.PORT || 3000;
+bootstrap()
+  .then(() => {
+    app.listen(PORT, () => console.log(`🚀 SYNC POS running on port ${PORT}`));
+  })
+  .catch((err) => {
+    console.error("❌ Failed to connect to database:", err.message);
+    process.exit(1);
+  });
