@@ -650,18 +650,18 @@ document.getElementById('inventory-grid').addEventListener('click',async e=>{
       const s=inv.find(x=>x.id===sid);
       if(s){ const qty=(parseFloat(s.max_qty)||0)-(parseFloat(s.current_qty)||0); if(qty>0) logInventoryMovement('Restock', sid, s.name, s.unit, qty, _shift, S.user?.account_id, S.user?.name, 'Restock to max'); s.current_qty=s.max_qty; }
     });
-    DB.set('inventory',inv); showToast('Restocked.','success'); loadInventory();
+    DB.set('inventory',inv); showToast('Restocked.','success'); loadInventory(); try{renderExpiryAlert();}catch(e){}
   } else if(action==='reduce'){
     const a=parseFloat(prompt(`Reduce "${name}" (${unit}) by how much?`));
     if(isNaN(a)||a<=0) return;
     const inv=DB.get('inventory');
     const _shift=currentShift();
     allIds.forEach(sid=>{const s=inv.find(x=>x.id===sid);if(s){s.current_qty=Math.max(0,(parseFloat(s.current_qty)||0)-a); logInventoryMovement('Reduction', sid, s.name, s.unit, a, _shift, S.user?.account_id, S.user?.name, 'Manual reduction');}});
-    DB.set('inventory',inv); showToast('Reduced.','success'); loadInventory();
+    DB.set('inventory',inv); showToast('Reduced.','success'); loadInventory(); try{renderExpiryAlert();}catch(e){}
   } else if(action==='del'){
     if(!await confirm('Remove Item',`Remove "${name}"?`)) return;
     DB.set('inventory',DB.get('inventory').filter(s=>!allIds.includes(s.id)));
-    showToast('Deleted.','success'); loadInventory();
+    showToast('Deleted.','success'); loadInventory(); try{renderExpiryAlert();}catch(e){}
   }
 });
 document.getElementById('inv-search').addEventListener('input',e=>{
@@ -690,7 +690,7 @@ document.getElementById('btn-save-stock').addEventListener('click',()=>{
   const _newId = DB.uid();
   DB.push('inventory',{id:_newId,name,current_qty:qty,max_qty:max,unit,expiry_date:expiry,created_at:new Date().toISOString()});
   logInventoryMovement('Add Stock', _newId, name, unit, qty, currentShift(), S.user?.account_id, S.user?.name, 'New stock item');
-  showToast('Stock item added.','success'); closeModal('modal-add-stock'); loadInventory();
+  showToast('Stock item added.','success'); closeModal('modal-add-stock'); loadInventory(); try{renderExpiryAlert();}catch(e){}
 });
 
 // ═══════════════════════════════════════════════════
@@ -781,7 +781,7 @@ document.getElementById('btn-resolve-waste').addEventListener('click',()=>{
   if(!ExpResolve.id) return;
   DB.push('waste',{id:DB.uid(),stock_id:ExpResolve.id,stock_name:ExpResolve.name,qty:ExpResolve.qty,unit:ExpResolve.unit,reason:'EXPIRED',logged_at:new Date().toISOString()});
   DB.set('inventory',DB.get('inventory').filter(s=>s.id!==ExpResolve.id));
-  closeModal('modal-resolve-expired'); showToast(`"${ExpResolve.name}" logged as expired waste.`,'success'); loadStocksPage();
+  closeModal('modal-resolve-expired'); showToast(`"${ExpResolve.name}" logged as expired waste.`,'success'); loadStocksPage(); try{renderExpiryAlert();}catch(e){}
 });
 
 // ═══════════════════════════════════════════════════
