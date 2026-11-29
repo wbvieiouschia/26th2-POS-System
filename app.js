@@ -2825,51 +2825,92 @@ function groupReceiptItems(sale){
 
 function buildReceiptHtml(sale, width){
   width = width === 58 ? 58 : 80;
+  const fs = width === 58 ? 9 : 10;
   const sub = (sale.items||[]).reduce((s,i)=>s+(i.price||0),0);
   const td = sale.discount_amount || 0;
   const cf = sale.conv_fee || 0;
   const total = sale.total || 0;
   const cash = sale.cash_tendered || 0;
   const change = Math.max(0, cash - total);
-  const now = sale.created_at ? new Date(sale.created_at) : new Date();
-  const dateStr = now.toLocaleDateString();
-  const timeStr = now.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  const now = new Date();
+  const mm=String(now.getMonth()+1).padStart(2,'0');
+  const dd=String(now.getDate()).padStart(2,'0');
+  const yyyy=now.getFullYear();
+  const hh=String(now.getHours()).padStart(2,'0');
+  const min=String(now.getMinutes()).padStart(2,'0');
+  const dateStr=`${mm}/${dd}/${yyyy}`;
+  const timeStr=`${hh}:${min}`;
+  const queueCode = sale.order_queue || sale.order_id || '——';
+  const rawId = String(sale.order_id||'').replace(/\D/g,'');
+  const siNum = 'SI#'+rawId.padStart(8,'0');
+  const orderTypeLabel = {dine_in:'DINE IN',takeout:'TAKE OUT',online:'ONLINE ORDER'}[sale.order_type||'dine_in']||'DINE IN';
+  const discountAmt = td;
+  const productSale = discountAmt>0 ? discountAmt : 0;
+  const totalItems = (sale.items||[]).length;
   const itemsHtml = groupReceiptItems(sale).map(g=>{
-    const variant = [g.temperature, g.size].filter(Boolean).join(' / ');
-    const addons = (g.addons||[]).join(', ');
-    return `<div class="r-line"><span>${g.qty}x ${g.name}</span><span>${Number(g.price*g.qty).toFixed(2)}</span></div>
-      ${variant ? `<div class="r-sub">${variant}</div>` : ''}
-      ${addons ? `<div class="r-sub">+ ${addons}</div>` : ''}`;
+    const mods = [g.temperature, g.size, ...(g.addons||[])].filter(Boolean);
+    return `<div class="r-line"><span>${g.qty}x ${String(g.name).toUpperCase()}</span><span>${Number(g.price*g.qty).toFixed(2)}</span></div>
+      ${mods.map(m=>`<div class="r-sub">${String(m).toUpperCase()}</div>`).join('')}`;
   }).join('');
+  const cupSvg = `<svg width="72" height="52" viewBox="0 0 72 52" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 8 Q8 44 18 48 Q27 52 36 52 Q45 52 54 48 Q64 44 66 8 Z" fill="#000"/><path d="M66 16 Q78 18 76 28 Q74 36 66 34" stroke="#000" stroke-width="3.5" fill="none" stroke-linecap="round"/><rect x="10" y="50" width="52" height="5" rx="2.5" fill="#000"/></svg>`;
+  const steamSvg = `<svg width="64" height="22" viewBox="0 0 64 22" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M14 18 Q16 10 18 18 Q20 10 22 18" stroke="#000" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M29 18 Q31 10 33 18 Q35 10 37 18" stroke="#000" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M44 18 Q46 10 48 18 Q50 10 52 18" stroke="#000" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>`;
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"/>
   <style>
     @page { size: ${width}mm auto; margin: 0; }
-    body { font-family: 'Courier New', monospace; font-size: ${width===58?9:10}px; width: ${width}mm; margin: 0; padding: 4mm 3mm; color: #000; }
+    body { font-family: 'Courier New', monospace; font-size: ${fs}px; width: ${width}mm; margin: 0; padding: 4mm 3mm; color: #000; }
     .c { text-align: center; }
     .b { font-weight: bold; }
     .r-line { display: flex; justify-content: space-between; gap: 4px; }
-    .r-sub { font-size: ${width===58?8:9}px; color: #333; padding-left: 4px; }
+    .r-sub { font-size: ${fs-1}px; color: #000; padding-left: 4px; }
     .rule { border-top: 1px dashed #000; margin: 4px 0; }
-    .total { font-size: ${width===58?11:12}px; font-weight: bold; }
+    .total { font-size: ${fs+2}px; font-weight: bold; }
+    .meta { display: flex; justify-content: space-between; width: 100%; font-size: ${fs-1}px; }
+    .type-bar { text-align: center; width: 100%; padding: 4px 0 6px; font-size: ${fs+2}px; font-weight: 900; }
+    .brand { font-family: Georgia, serif; font-size: ${fs+14}px; font-style: italic; font-weight: 700; line-height: 1; letter-spacing: -1px; margin-bottom: 2px; }
+    .est { font-size: ${fs-2}px; letter-spacing: .1em; margin-bottom: 3px; }
+    .tag { font-size: ${fs-2}px; margin: 0 0 6px; }
+    .addr { font-size: ${fs-1}px; line-height: 1.5; margin: 1px 0; text-align: center; }
+    .queue { font-size: ${fs}px; font-weight: 900; margin: 6px 0 1px; }
+    .inv { font-size: ${fs-1}px; font-weight: 900; letter-spacing: .06em; margin: 1px 0 5px; }
+    .cashier { font-size: ${fs-1}px; text-align: left; width: 100%; margin: 4px 0 2px; }
+    .summary-top { display: flex; justify-content: space-between; font-size: ${fs}px; margin: 4px 0; }
+    .br { display: flex; justify-content: space-between; font-size: ${fs-1}px; padding: 2px 0; padding-left: 12px; }
+    .due { display: flex; justify-content: space-between; align-items: center; font-size: ${fs}px; font-weight: 700; margin-top: 6px; padding-top: 4px; }
+    .due-amt { font-size: ${fs+3}px; font-weight: 900; }
+    .change-amt { font-size: ${fs+3}px; font-weight: 900; }
+    .issued { font-size: ${fs-2}px; margin: 0; }
   </style></head><body>
-  <div class="c b">26th2 Cafe</div>
-  <div class="c">Your handpicked happiness</div>
+  <div class="c">
+    <div>${steamSvg}</div>
+    <div>${cupSvg}</div>
+    <div class="brand"><em>26th</em>2</div>
+    <div class="est">—EST— <strong>cafe</strong> —2025—</div>
+    <div class="tag">Your handpicked happiness for coffee, matcha and more</div>
+    <div class="rule"></div>
+    <div class="addr">Graceland 1 Subdivision,<br/>Buaya, Lapu-Lapu City, Cebu</div>
+    <div class="addr">Order-No: ${sale.order_id||'000000'}</div>
+    <div class="queue">${queueCode}</div>
+    <div class="inv">SALES INVOICE</div>
+    <div class="cashier">Cashier: ${sale.cashier_name||'—'}</div>
+    <div class="rule"></div>
+    <div class="meta"><span>${dateStr}</span><span>${timeStr}</span><span>${queueCode}</span><span class="b">${siNum}</span></div>
+    <div class="rule"></div>
+    <div class="type-bar">---------- ${orderTypeLabel} ----------</div>
+  </div>
   <div class="rule"></div>
-  <div>Order: ${sale.order_id || '—'}</div>
-  <div>Date: ${dateStr}  Time: ${timeStr}</div>
-  <div>Cashier: ${sale.cashier_name || '—'}</div>
+  <div>${itemsHtml}</div>
   <div class="rule"></div>
-  <div class="b">ITEMS</div>
-  ${itemsHtml}
+  <div class="summary-top"><span><strong>${totalItems}</strong> Item(s)</span><span>Subtotal &nbsp;<strong>${Number(sub).toFixed(2)}</strong></span></div>
+  <div>
+    <div class="br"><span>Product Sale</span><span>${Number(productSale).toFixed(2)}</span></div>
+    <div class="br"><span>Discount</span><span>${Number(td).toFixed(2)}</span></div>
+    <div class="br"><span>Convenience Fee</span><span>${Number(cf).toFixed(2)}</span></div>
+  </div>
+  <div class="due"><span>TOTAL DUE</span><span class="due-amt">${Number(total).toFixed(2)}</span></div>
+  <div class="br" style="padding-left:0;margin-top:4px"><span>Cash</span><span>${Number(cash).toFixed(2)}</span></div>
+  <div class="br" style="padding-left:0"><span>Change</span><span class="change-amt">${Number(change).toFixed(2)}</span></div>
   <div class="rule"></div>
-  <div class="r-line"><span>Subtotal</span><span>${Number(sub).toFixed(2)}</span></div>
-  ${td>0 ? `<div class="r-line"><span>Discount</span><span>-${Number(td).toFixed(2)}</span></div>` : ''}
-  ${cf>0 ? `<div class="r-line"><span>Conv. Fee</span><span>${Number(cf).toFixed(2)}</span></div>` : ''}
-  <div class="r-line total"><span>TOTAL</span><span>${Number(total).toFixed(2)}</span></div>
-  <div class="r-line"><span>Cash</span><span>${Number(cash).toFixed(2)}</span></div>
-  <div class="r-line"><span>Change</span><span>${Number(change).toFixed(2)}</span></div>
-  <div class="rule"></div>
-  <div class="c">Thank you! Please come again.</div>
+  <div class="c issued">Receipt Issued: ${dateStr}</div>
   </body></html>`;
 }
 
@@ -2903,8 +2944,8 @@ async function generateReceiptPdf(sale){
   const change = Math.max(0, cash - total);
   const payload = {
     order_id: sale.order_id,
-    date: sale.created_at ? new Date(sale.created_at).toLocaleDateString() : new Date().toLocaleDateString(),
-    time: sale.created_at ? new Date(sale.created_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}),
+    date: new Date().toLocaleDateString(),
+    time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}),
     cashier: sale.cashier_name,
     items: groupReceiptItems(sale).map(g=>({ name: g.name, qty: g.qty, price: g.price, temperature: g.temperature, size: g.size, addons: g.addons })),
     subtotal: sub,
@@ -2913,7 +2954,10 @@ async function generateReceiptPdf(sale){
     total: total,
     cash: cash,
     change: change,
-    tagline: 'Your handpicked happiness',
+    order_queue: sale.order_queue,
+    order_type: sale.order_type || 'dine_in',
+    item_count: (sale.items||[]).length,
+    tagline: 'Your handpicked happiness for coffee, matcha and more',
     width: width
   };
   try {

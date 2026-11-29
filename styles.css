@@ -433,6 +433,12 @@ dialog.modal::backdrop{display:none}
 .optional-tag{font-size:.72rem;font-weight:500;background:var(--parchment);color:var(--text-muted);padding:1px 7px;border-radius:99px;margin-left:6px;vertical-align:middle}
 #modal-variant-picker .modal-body{max-height:60dvh;overflow-y:auto}
 
+/* ── Print / PDF safety: never hide or truncate receipt header ── */
+@media print {
+  body { overflow: visible !important; }
+  .rcp-header { display: flex !important; visibility: visible !important; }
+  .rcp-wrap { overflow: visible !important; }
+}
 /* ── Receipt ─────────────────────────────────────────── */
 .rcp-wrap{font-family:'Courier New',Courier,monospace;font-size:.82rem;color:#222;width:100%;box-sizing:border-box}
 /* Header */

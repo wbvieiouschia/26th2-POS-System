@@ -479,6 +479,13 @@ dialog.modal::backdrop{display:none}
 /* Footer */
 .rcp-issued{font-size:.7rem;color:#555;font-family:'Courier New',monospace;margin:0}
 
+/* ── Print / PDF safety: never hide or truncate receipt header ── */
+@media print {
+  body { overflow: visible !important; }
+  .rcp-header { display: flex !important; visibility: visible !important; }
+  .rcp-wrap { overflow: visible !important; }
+  .rcp-steamsvg, .rcp-cup { display: block !important; }
+}
 /* Add stock modal */
 .as-titlebar{display:flex;align-items:center;gap:10px;background:linear-gradient(135deg,#354818,#4a6228);padding:12px 14px;position:relative;overflow:hidden}
 .as-titlebar::after{content:'';position:absolute;right:-20px;top:-20px;width:80px;height:80px;background:rgba(255,255,255,.08);border-radius:50%;pointer-events:none}

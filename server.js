@@ -17,7 +17,13 @@ app.use("/receipts", express.static(RECEIPTS_DIR));
 // ─── PostgreSQL Pool ───────────────────────────────────────────────────────
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: false } : false,
+  // Supabase (and most hosted Postgres) require SSL. Enable SSL automatically
+  // when running in production or when the connection string asks for it.
+  ssl:
+    process.env.NODE_ENV === "production" ||
+    /supabase|sslmode=require/i.test(process.env.DATABASE_URL || "")
+      ? { rejectUnauthorized: false }
+      : false,
 });
 
 // ─── Bootstrap schema on startup ──────────────────────────────────────────
@@ -112,44 +118,64 @@ function buildReceiptPdfLines(data) {
   };
   const money = (n) => `P ${Number(n || 0).toFixed(2)}`;
   const lines = [];
+  // Header & branding
   lines.push(center("26th2 Cafe"));
-  lines.push(center(data.tagline || "Your handpicked happiness"));
+  lines.push(center("-EST- cafe -2025-"));
+  lines.push(center(data.tagline || "Your handpicked happiness for coffee, matcha and more"));
   lines.push(rule);
-  lines.push(`Order: ${data.order_id || "—"}`);
-  lines.push(`Date: ${data.date || "—"}  Time: ${data.time || "—"}`);
+  lines.push(center("Graceland 1 Subdivision,"));
+  lines.push(center("Buaya, Lapu-Lapu City, Cebu"));
+  lines.push(`Order-No: ${data.order_id || "—"}`);
+  const queueCode = data.order_queue || "——";
+  lines.push(center(queueCode));
+  lines.push(center("SALES INVOICE"));
   lines.push(`Cashier: ${data.cashier || "—"}`);
   lines.push(rule);
+  const dateStr = data.date || "—";
+  const timeStr = data.time || "—";
+  const queueNum = queueCode;
+  const rawId = String(data.order_id || "").replace(/\D/g, "");
+  const siNum = "SI#" + rawId.padStart(8, "0");
+  lines.push(`${dateStr} | ${timeStr} | ${queueNum} | ${siNum}`);
+  lines.push(rule);
+  const orderTypeLabel = { dine_in: "DINE IN", takeout: "TAKE OUT", online: "ONLINE ORDER" }[data.order_type || "dine_in"] || "DINE IN";
+  lines.push(center(`---------- ${orderTypeLabel} ----------`));
+  lines.push(rule);
+  // Items
   lines.push("ITEMS");
   (data.items || []).forEach((it) => {
     const name = it.name || "Item";
     const qty = it.qty || 1;
-    const price = money(it.price);
-    const variant = [it.temperature, it.size].filter(Boolean).join(" ");
-    const addon = (it.addons || []).join(", ");
-    lines.push(`${qty}x ${name}`);
-    if (variant) lines.push(`   ${variant}`);
-    if (addon) lines.push(`   + ${addon}`);
+    const price = money((it.price || 0) * qty);
+    lines.push(`${qty}x ${name.toUpperCase()}`);
+    const mods = [it.temperature, it.size].filter(Boolean).concat(it.addons || []);
+    mods.forEach((m) => lines.push(`   ${String(m).toUpperCase()}`));
     lines.push(`   ${price}`);
   });
   lines.push(rule);
-  lines.push(`Subtotal: ${money(data.subtotal)}`);
-  if (data.discount > 0) lines.push(`Discount: -${money(data.discount)}`);
-  if (data.conv_fee > 0) lines.push(`Conv. Fee: ${money(data.conv_fee)}`);
-  lines.push(`TOTAL: ${money(data.total)}`);
+  const itemCount = data.item_count != null ? data.item_count : (data.items || []).reduce((s, i) => s + (i.qty || 1), 0);
+  lines.push(`${itemCount} Item(s)    Subtotal ${money(data.subtotal)}`);
+  // Discount total
+  let discountAmt = Number(data.discount || 0);
+  const productSale = discountAmt > 0 ? discountAmt : 0;
+  lines.push(`Product Sale: ${money(productSale)}`);
+  lines.push(`Discount: ${money(discountAmt)}`);
+  lines.push(`Convenience Fee: ${money(data.conv_fee)}`);
+  lines.push(`TOTAL DUE: ${money(data.total)}`);
   lines.push(`Cash: ${money(data.cash)}`);
   lines.push(`Change: ${money(data.change)}`);
   lines.push(rule);
+  lines.push(center("Receipt Issued: " + dateStr));
   lines.push(center("Thank you! Please come again."));
   return lines;
 }
 
-function createSimplePdf(lines) {
+function createSimplePdf(lines, width) {
+  width = width === 58 ? 58 : 80;
   const fontSize = 9;
   const lineHeight = 12;
   const margin = 10;
-  const widthPt = 58; // placeholder, overridden by caller via media? We'll set below
-  // width is determined by line length; use 80mm default page width in points
-  const pageWidth = 226; // 80mm
+  const pageWidth = width === 58 ? 164 : 226; // 58mm or 80mm
   const pageHeight = Math.max(200, lines.length * lineHeight + 40);
   const contentLines = [];
   let y = pageHeight - margin;
@@ -190,7 +216,7 @@ app.post("/api/receipts/pdf", (req, res) => {
   try {
     const data = req.body || {};
     const lines = buildReceiptPdfLines(data);
-    const pdfBuf = createSimplePdf(lines);
+    const pdfBuf = createSimplePdf(lines, data.width);
     const id = data.order_id || Date.now().toString(36);
     const safeId = String(id).replace(/[^a-zA-Z0-9_-]/g, "");
     const fileName = `receipt-${safeId || Date.now().toString(36)}.pdf`;
