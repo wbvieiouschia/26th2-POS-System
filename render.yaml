@@ -1,17 +1,10 @@
 services:
-  # ── Web Service ──────────────────────────────────────────────────────────
   - type: web
     name: syncpos-26th-cafe
-    runtime: node
-    buildCommand: npm install
-    startCommand: npm start
+    runtime: docker
+    dockerfilePath: ./Dockerfile
     envVars:
-      - key: NODE_ENV
-        value: production
-      # Set this in the Render dashboard to your Supabase connection string:
-      # postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres
       - key: DATABASE_URL
         sync: false
-      # Optional: force SSL for the database connection
       - key: PGSSLMODE
         value: require
