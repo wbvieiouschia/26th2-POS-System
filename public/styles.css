@@ -108,7 +108,7 @@ a{color:inherit;text-decoration:none}
 /* SIDEBAR */
 .sidebar{width:var(--sidebar-w);flex-shrink:0;height:100dvh;background:#b8c4a0;display:flex;flex-direction:column;overflow:hidden;position:relative;z-index:10}
 .sidebar-brand{display:flex;align-items:center;gap:10px;padding:22px 18px 18px;border-bottom:1px solid rgba(0,0,0,.10)}
-.sidebar-logo{font-size:1.5rem;width:38px;height:38px;background:rgba(53,72,24,.20);border-radius:var(--r-sm);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.sidebar-logo{width:38px;height:38px;background:rgba(53,72,24,.20);border-radius:var(--r-sm);flex-shrink:0;object-fit:contain;padding:4px;box-sizing:border-box}
 .sidebar-brand-name{font-family:'DM Serif Display',serif;font-size:.95rem;color:var(--espresso);line-height:1.2}
 .sidebar-brand-sub{font-size:.68rem;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--mocha);opacity:.6}
 .sidebar-staff{display:flex;align-items:center;gap:9px;margin:12px 12px 6px;padding:10px 11px;background:rgba(255,255,255,.28);border:1px solid rgba(255,255,255,.40);border-radius:var(--r-md)}
