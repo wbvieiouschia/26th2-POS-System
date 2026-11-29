@@ -30,6 +30,7 @@ const pool = new Pool({
 async function bootstrap() {
   const client = await pool.connect();
   try {
+    // Legacy store table (kept for backward compatibility)
     await client.query(`
       CREATE TABLE IF NOT EXISTS store (
         key         VARCHAR(200) PRIMARY KEY,
@@ -37,7 +38,12 @@ async function bootstrap() {
         updated_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW()
       );
     `);
-    console.log("✅ Database schema ready.");
+    // Normalized tables
+    const fs = require("fs");
+    const path = require("path");
+    const sql = fs.readFileSync(path.join(__dirname, "migrations", "001_normalized_schema.sql"), "utf8");
+    await client.query(sql);
+    console.log("✅ Database schema ready (normalized).");
   } finally {
     client.release();
   }
@@ -227,6 +233,49 @@ app.post("/api/receipts/pdf", (req, res) => {
     console.error("[POST /api/receipts/pdf]", err.message);
     res.status(500).json({ error: "PDF generation failed" });
   }
+});
+
+// ─── Normalized: Inventory ────────────────────────────────────────────────
+app.get("/api/inventory", async (req, res) => {
+  try {
+    const r = await pool.query("SELECT id, name, current_qty, max_qty, unit, expiry_date, created_at FROM inventory ORDER BY name");
+    res.json(r.rows.map(x => ({
+      id: x.id, name: x.name, current_qty: Number(x.current_qty), max_qty: Number(x.max_qty),
+      unit: x.unit, expiry_date: x.expiry_date, created_at: x.created_at
+    })));
+  } catch (err) { console.error(err); res.status(500).json({ error: "Database error" }); }
+});
+
+// Bulk replace (used by frontend DB.set('inventory', ...))
+app.put("/api/inventory", async (req, res) => {
+  try {
+    const items = Array.isArray(req.body) ? req.body : (req.body && req.body.value) ? req.body.value : [];
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("DELETE FROM inventory");
+      for (const it of items) {
+        await client.query(
+          "INSERT INTO inventory (id, name, current_qty, max_qty, unit, expiry_date, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+          [it.id, it.name, it.current_qty ?? 0, it.max_qty ?? 0, it.unit ?? null, it.expiry_date || null, it.created_at || new Date().toISOString()]
+        );
+      }
+      await client.query("COMMIT");
+    } catch (e) {
+      await client.query("ROLLBACK");
+      throw e;
+    } finally {
+      client.release();
+    }
+    res.json({ ok: true });
+  } catch (err) { console.error(err); res.status(500).json({ error: "Database error" }); }
+});
+
+app.delete("/api/inventory/:id", async (req, res) => {
+  try {
+    await pool.query("DELETE FROM inventory WHERE id = $1", [req.params.id]);
+    res.json({ ok: true });
+  } catch (err) { console.error(err); res.status(500).json({ error: "Database error" }); }
 });
 
 // ─── Catch-all: serve index.html for any non-API path ─────────────────────

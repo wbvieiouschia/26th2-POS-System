@@ -17,11 +17,19 @@ const DB = {
   /** Synchronous write to cache + async persist to server */
   set(key, val) {
     DB._cache[key] = val;
-    fetch(`/api/store/${encodeURIComponent(key)}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ value: val }),
-    }).catch((e) => console.error("[DB sync error]", key, e));
+    if (key === "inventory") {
+      fetch("/api/inventory", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(val),
+      }).catch((e) => console.error("[DB sync error]", key, e));
+    } else {
+      fetch(`/api/store/${encodeURIComponent(key)}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ value: val }),
+      }).catch((e) => console.error("[DB sync error]", key, e));
+    }
   },
 
   /** Push item to an array key (sync cache, async server) */
@@ -119,6 +127,14 @@ async function _dbInit() {
     } else {
       console.warn("[DB] Server returned", res.status);
     }
+    // Normalized table: inventory
+    try {
+      const invRes = await fetch("/api/inventory");
+      if (invRes.ok) {
+        const items = await invRes.json();
+        DB._cache["inventory"] = items;
+      }
+    } catch (e) { console.warn("[DB] inventory load failed", e); }
   } catch (e) {
     console.error("[DB] Could not reach server, starting offline:", e);
   }
