@@ -1091,9 +1091,10 @@ document.getElementById('btn-clock-out').addEventListener('click',async()=>{
 function clockInUser(){
   const today=todayStr();
   DB.push('attendance',{id:DB.uid(),account_id:S.user.account_id,name:S.user.name,date:today,clock_in:nowTime(),clock_out:null});
-  showToast(`Clocked in at ${nowTime()}`,'success');
-  // Always record a new system log entry on every sign-in
   DB.push('system_log',{id:DB.uid(),account_id:S.user.account_id,name:S.user.name,date:today,sign_in:nowTime(),sign_out:null});
+  try { sessionStorage.removeItem('expiryBannerDismissed'); } catch(e){}
+  try { renderExpiryAlert(); } catch(e){ console.error(e); }
+  showToast(`Clocked in at ${nowTime()}`,'success');
 }
 // Auto clock-in on login
 const _origInitPOS=initPOS;
@@ -2049,6 +2050,8 @@ document.getElementById('btn-sign-in').addEventListener('click',async()=>{
   if(!await confirm('Clock In','Record clock-in for now?')) return;
   DB.push('attendance',{id:DB.uid(),account_id:S.user.account_id,name:S.user.name,date:today,clock_in:nowTime(),clock_out:null});
   DB.push('system_log',{id:DB.uid(),account_id:S.user.account_id,name:S.user.name,date:today,sign_in:nowTime(),sign_out:null});
+  try { sessionStorage.removeItem('expiryBannerDismissed'); } catch(e){}
+  try { renderExpiryAlert(); } catch(e){ console.error(e); }
   showToast(`Clocked in at ${nowTime()}`,'success');
   if(document.querySelector('.page[data-page="attendance"].active')) renderAttendance();
 });
@@ -2581,6 +2584,14 @@ document.getElementById('btn-submit-handover-out').addEventListener('click',asyn
   });
   if(!ok){ showToast('Enter valid quantities for all items.','error'); return; }
   if(!await confirm('Confirm Handover','Submit stock handover and clock out now?')) return;
+  // Show near-expiring products during clock-out handover
+  try {
+    const near = getNearExpiryItems(expiryAlertThreshold());
+    if(near && near.length){
+      const names = near.map(i=>`${i.name} (${i.remaining < 0 ? Math.abs(i.remaining)+'d expired' : (i.remaining===0?'expires today':i.remaining+'d left')})`).join(', ');
+      showToast(`Near-expiring items: ${names}`, 'info', 8000);
+    }
+  } catch(e){ console.error(e); }
   const record={ id:DB.uid(), date:todayStr(), time:nowTime(), outgoing_staff_id:S.user.account_id, outgoing_staff_name:S.user.name, shift:currentShift(), items, status:'pending_ack', acknowledged_by:null, acknowledged_name:null, acknowledged_at:null, created_at:new Date().toISOString() };
   DB.push('handovers', record);
   // clock out attendance
@@ -2730,6 +2741,11 @@ function getNearExpiryItems(daysThreshold){
 function renderExpiryAlert(){
   const banner = document.getElementById('expiry-alert-banner');
   if(!banner) return;
+  // If the user dismissed the banner this session, keep it hidden until next clock-in
+  if(sessionStorage.getItem('expiryBannerDismissed') === '1'){
+    banner.hidden = true;
+    return;
+  }
   const threshold = expiryAlertThreshold();
   const items = getNearExpiryItems(threshold);
   const list = document.getElementById('expiry-alert-list');
@@ -2758,6 +2774,8 @@ const _expiryCloseBtn = document.getElementById('expiry-alert-close');
 if(_expiryCloseBtn) _expiryCloseBtn.addEventListener('click', ()=>{
   const b = document.getElementById('expiry-alert-banner');
   if(b) b.hidden = true;
+  // Remember dismissal for this session; banner reappears on next clock-in
+  try { sessionStorage.setItem('expiryBannerDismissed','1'); } catch(e){}
 });
 const _expiryViewBtn = document.getElementById('expiry-alert-view');
 if(_expiryViewBtn) _expiryViewBtn.addEventListener('click', ()=>{
