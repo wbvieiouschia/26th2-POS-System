@@ -15,7 +15,7 @@
 <div id="screen-login" class="screen active">
   <div class="login-split">
     <div class="login-left">
-      <div class="login-left-brand"><img class="login-left-logo" src="logo.svg" alt="logo" style="width:32px;height:32px;vertical-align:middle"/><span>26th� Cafe</span></div>
+      <div class="login-left-brand"><img class="login-left-logo" src="logo.svg" alt="logo" style="width:32px;height:32px;vertical-align:middle"/><span>26th� Cafe</span></div>
       <div class="login-left-body">
         <h1 class="login-left-title">Welcome back<br>to the shift!</h1>
         <p class="login-left-sub">Manage orders, update inventory, and serve happiness — one cup at a time.</p>
@@ -192,7 +192,7 @@
         <div class="summary-card"><p class="summary-label">Total Orders</p><p class="summary-value" id="sales-count">0</p></div>
         <div class="summary-card"><p class="summary-label">Avg. Order</p><p class="summary-value" id="sales-avg">₱ 0.00</p></div>
       </div>
-      <div class="table-card"><table class="data-table"><thead><tr><th>Order ID</th><th>Total</th><th>Cash</th><th>Change</th><th>Cashier</th><th>Date &amp; Time</th></tr></thead><tbody id="sales-tbody"></tbody></table></div>
+      <div class="table-card"><table class="data-table"><thead><tr><th>Order ID</th><th>Total</th><th>Cash</th><th>Change</th><th>Cashier</th><th>Date &amp; Time</th><th class="admin-only">Action</th></tr></thead><tbody id="sales-tbody"></tbody></table></div>
     </section>
 
     <!-- INDIVIDUAL SALES PERFORMANCE -->
@@ -361,7 +361,7 @@
       <div id="att-panel-attendance">
         <div class="table-card">
           <table class="data-table">
-            <thead><tr><th>Staff</th><th>Date</th><th>Clock In</th><th>Clock Out</th><th>Hours</th></tr></thead>
+            <thead><tr><th>Staff</th><th>Date</th><th>Clock In</th><th>Clock Out</th><th>Hours</th><th class="admin-only">Action</th></tr></thead>
             <tbody id="attendance-tbody"></tbody>
           </table>
         </div>

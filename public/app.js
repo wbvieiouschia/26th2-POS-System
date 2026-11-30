@@ -826,7 +826,18 @@ function loadSales(){
   document.getElementById('sales-today').textContent=peso(todayRev);
   document.getElementById('sales-count').textContent=todayCnt;
   document.getElementById('sales-avg').textContent=todayCnt?peso(todayRev/todayCnt):peso(0);
-  document.getElementById('sales-tbody').innerHTML=orders.map(o=>`<tr><td><code>${o.order_id||'—'}</code></td><td>${peso(o.total)}</td><td>${peso(o.cash_tendered)}</td><td>${peso(Math.max(0,o.cash_tendered-o.total))}</td><td>${o.cashier_name||'—'}</td><td style="font-size:.78rem;color:var(--text-muted)">${new Date(o.created_at).toLocaleString()}</td></tr>`).join('')||'<tr><td colspan="6" class="empty-state">No sales yet.</td></tr>';
+  document.getElementById('sales-tbody').innerHTML=orders.map(o=>`<tr><td><code>${o.order_id||'—'}</code></td><td>${peso(o.total)}</td><td>${peso(o.cash_tendered)}</td><td>${peso(Math.max(0,o.cash_tendered-o.total))}</td><td>${o.cashier_name||'—'}</td><td style="font-size:.78rem;color:var(--text-muted)">${new Date(o.created_at).toLocaleString()}</td>${isAdmin()?`<td><button class="btn-danger-small" data-del-sale="${o.id}">Delete</button></td>`:''}</tr>`).join('')||`<tr><td colspan="${isAdmin()?7:6}" class="empty-state">No sales yet.</td></tr>`;
+// Delegated delete for sales
+if(!window._salesDelBound){ window._salesDelBound=true; document.getElementById('sales-tbody')?.addEventListener('click', async (e)=>{
+  const btn=e.target.closest('[data-del-sale]');
+  if(!btn) return;
+  if(!isAdmin()){ showToast('Manager only.','error'); return; }
+  if(!await confirm('Delete Sale','Remove this sale record?')) return;
+  const id=btn.dataset.delSale;
+  DB.set('orders', DB.get('orders',[]).filter(o=>o.id!==id));
+  showToast('Sale deleted.','success');
+  loadSales();
+}); }
 }
 
 // ═══════════════════════════════════════════════════
@@ -1048,8 +1059,20 @@ document.getElementById('btn-save-custom-expense').addEventListener('click',()=>
 // ═══════════════════════════════════════════════════
 function renderAttendance(){
   const records=DB.get('attendance',[]);
-  document.getElementById('attendance-tbody').innerHTML=records.slice().reverse().map(a=>`<tr><td>${a.name}</td><td>${a.date}</td><td>${a.clock_in||'—'}</td><td>${a.clock_out||'—'}</td><td>${a.clock_in&&a.clock_out?calcHours(a.clock_in,a.clock_out):'—'}</td></tr>`).join('')||'<tr><td colspan="5" class="empty-state">No records.</td></tr>';
+  const delCol = isAdmin() ? `<th>ACTION</th>` : '';
+  document.getElementById('attendance-tbody').innerHTML=records.slice().reverse().map(a=>`<tr><td>${a.name}</td><td>${a.date}</td><td>${a.clock_in||'—'}</td><td>${a.clock_out||'—'}</td><td>${a.clock_in&&a.clock_out?calcHours(a.clock_in,a.clock_out):'—'}</td>${isAdmin()?`<td><button class="btn-danger-small" data-del-att="${a.id}">Delete</button></td>`:''}</tr>`).join('')||`<tr><td colspan="${isAdmin()?6:5}" class="empty-state">No records.</td></tr>`;
 }
+// Delegated delete for attendance
+document.getElementById('attendance-tbody')?.addEventListener('click', async (e)=>{
+  const btn = e.target.closest('[data-del-att]');
+  if(!btn) return;
+  if(!isAdmin()){ showToast('Manager only.','error'); return; }
+  if(!await confirm('Delete Attendance','Remove this attendance record?')) return;
+  const id = btn.dataset.delAtt;
+  DB.set('attendance', DB.get('attendance',[]).filter(a=>a.id!==id));
+  showToast('Attendance deleted.','success');
+  renderAttendance();
+});
 function renderSystemLog(){
   const logs=DB.get('system_log',[]);
   document.getElementById('syslog-tbody').innerHTML=logs.slice().reverse().map(l=>`<tr><td>${l.name}</td><td>${l.date}</td><td>${l.sign_in||'—'}</td><td>${l.sign_out||'—'}</td><td>${l.sign_in&&l.sign_out?calcHours(l.sign_in,l.sign_out):'—'}</td></tr>`).join('')||'<tr><td colspan="5" class="empty-state">No records.</td></tr>';
