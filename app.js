@@ -842,7 +842,17 @@ document.getElementById('btn-resolve-waste').addEventListener('click',()=>{
 // ═══════════════════════════════════════════════════
 function loadWaste(){
   const logs=DB.get('waste');
-  document.getElementById('waste-tbody').innerHTML=logs.slice().reverse().map(l=>`<tr><td>${l.stock_name}</td><td>${l.qty}</td><td>${l.unit}</td><td><span class="reason-tag ${l.reason}">${l.reason}</span></td><td style="font-size:.78rem;color:var(--text-muted)">${new Date(l.logged_at).toLocaleString()}</td></tr>`).join('')||'<tr><td colspan="5" class="empty-state">No waste entries.</td></tr>';
+  document.getElementById('waste-tbody').innerHTML=logs.slice().reverse().map(l=>`<tr><td>${l.stock_name}</td><td>${l.qty}</td><td>${l.unit}</td><td><span class="reason-tag ${l.reason}">${l.reason}</span></td><td style="font-size:.78rem;color:var(--text-muted)">${new Date(l.logged_at).toLocaleString()}</td>${isAdmin()?`<td><button class="btn-danger-small" data-del-waste="${l.id}">Delete</button></td>`:''}</tr>`).join('')||`<tr><td colspan="${isAdmin()?6:5}" class="empty-state">No waste entries.</td></tr>`;
+if(!window._wasteDelBound){ window._wasteDelBound=true; document.getElementById('waste-tbody')?.addEventListener('click', async (e)=>{
+  const btn=e.target.closest('[data-del-waste]');
+  if(!btn) return;
+  if(!isAdmin()){ showToast('Manager only.','error'); return; }
+  if(!await confirm('Delete Waste','Remove this waste entry?')) return;
+  const id=btn.dataset.delWaste;
+  DB.set('waste', DB.get('waste',[]).filter(w=>w.id!==id));
+  showToast('Waste deleted.','success');
+  loadWaste();
+}); }
 }
 document.getElementById('btn-log-waste').addEventListener('click',()=>{
   const stocks=DB.get('inventory');
